@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Моя полка</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { margin: 0; background: #14181F; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useMemo, useCallback } = React;
+
+const CHARS_PER_PAGE = 900;
+
+function paginate(text) {
+  const words = text.split(/\s+/);
+  const pages = [];
+  let current = "";
+  for (const word of words) {
+    const next = current ? current + " " + word : word;
+    if (next.length > CHARS_PER_PAGE && current) {
+      pages.push(current);
+      current = word;
+    } else {
+      current = next;
+    }
+  }
+  if (current) pages.push(current);
+  return pages.length ? pages : [""];
+}
+
+function loadBooks() {
+  try {
+    const raw = localStorage.getItem("books");
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+function saveBooks(books) {
+  localStorage.setItem("books", JSON.stringify(books));
+}
+function loadBookmarks() {
+  try {
+    const raw = localStorage.getItem("bookmarks");
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+function saveBookmarks(bm) {
+  localStorage.setItem("bookmarks", JSON.stringify(bm));
+}
+
+function BookSpine({ book, index, onOpen, onDelete }) {
+  const hues = ["#8B5E3C", "#5C6B73", "#7A5C61", "#4E6E58", "#6B5B95", "#A6763E"];
+  const color = hues[index % hues.length];
+  return (
+    <div className="relative group flex-shrink-0">
+      <button
+        onClick={() => onOpen(book.id)}
+        className="w-14 sm:w-16 h-56 sm:h-64 rounded-sm shadow-lg flex items-end justify-center pb-4 relative overflow-hidden transition-transform duration-200 hover:-translate-y-2"
+        style={{ backgroundColor: color }}
+      >
+        <div className="absolute inset-0 opacity-20 bg-gradient-to-r from-black via-transparent to-black" />
+        <span
+          className="text-[#EDE6D6] text-sm font-medium tracking-wide px-1 text-center leading-tight"
+          style={{ writingMode: "vertical-rl", transform: "rotate(180deg)", fontFamily: "Georgia, serif", maxHeight: "90%" }}
+        >
+          {book.title}
+        </span>
+      </button>
+      <button
+        onClick={(e) => { e.stopPropagation(); onDelete(book.id); }}
+        className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-[#1E2430] border border-[#3A4152] text-[#8B93A3] opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
+      >
+        ✕
+      </button>
+    </div>
+  );
+}
+
+function AddBookModal({ onClose, onSave }) {
+  const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
+  return (
+    <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50" onClick={onClose}>
+      <div className="bg-[#1E2430] rounded-lg w-full max-w-lg p-6 shadow-2xl border border-[#3A4152]" onClick={(e) => e.stopPropagation()}>
+        <h2 className="text-xl text-[#EDE6D6] mb-4" style={{ fontFamily: "Georgia, serif" }}>Добавить книгу</h2>
+        <label className="block text-xs uppercase tracking-wide text-[#8B93A3] mb-1">Название</label>
+        <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Например: Мои заметки"
+          className="w-full mb-4 px-3 py-2 rounded bg-[#14181F] text-[#EDE6D6] border border-[#3A4152] focus:outline-none focus:border-[#C9A227]" />
+        <label className="block text-xs uppercase tracking-wide text-[#8B93A3] mb-1">Текст книги</label>
+        <textarea value={content} onChange={(e) => setContent(e.target.value)} placeholder="Вставь сюда текст..." rows={8}
+          className="w-full mb-5 px-3 py-2 rounded bg-[#14181F] text-[#EDE6D6] border border-[#3A4152] focus:outline-none focus:border-[#C9A227] resize-none" />
+        <div className="flex justify-end gap-3">
+          <button onClick={onClose} className="px-4 py-2 rounded text-[#8B93A3]">Отмена</button>
+          <button disabled={!title.trim() || !content.trim()} onClick={() => onSave(title.trim(), content.trim())}
+            className="px-4 py-2 rounded bg-[#C9A227] text-[#14181F] font-medium disabled:opacity-40">Сохранить</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Reader({ book, page, onPageChange, onClose }) {
+  const pages = useMemo(() => paginate(book.content), [book.content]);
+  const total = pages.length;
+  const safePage = Math.min(page, total - 1);
+  const goPrev = useCallback(() => { if (safePage > 0) onPageChange(safePage - 1); }, [safePage, onPageChange]);
+  const goNext = useCallback(() => { if (safePage < total - 1) onPageChange(safePage + 1); }, [safePage, total, onPageChange]);
+
+  return (
+    <div className="fixed inset-0 bg-[#14181F] z-50 flex flex-col">
+      <div className="flex items-center justify-between px-5 py-4 border-b border-[#2A3140]">
+        <h2 className="text-[#EDE6D6] text-base sm:text-lg truncate pr-4" style={{ fontFamily: "Georgia, serif" }}>{book.title}</h2>
+        <button onClick={onClose} className="text-[#8B93A3] text-2xl leading-none">✕</button>
+      </div>
+      <div className="flex-1 overflow-y-auto px-6 sm:px-16 py-8 sm:py-12 flex justify-center">
+        <p className="max-w-2xl text-[#EDE6D6] text-lg leading-relaxed whitespace-pre-wrap" style={{ fontFamily: "Georgia, serif" }}>
+          {pages[safePage]}
+        </p>
+      </div>
+      <div className="border-t border-[#2A3140] px-5 py-3 flex items-center justify-between">
+        <button onClick={goPrev} disabled={safePage === 0} className="text-[#EDE6D6] disabled:opacity-30 px-3 py-2">← Назад</button>
+        <div className="flex-1 mx-4 h-1 bg-[#2A3140] rounded-full overflow-hidden">
+          <div className="h-full bg-[#C9A227] transition-all duration-300" style={{ width: `${((safePage + 1) / total) * 100}%` }} />
+        </div>
+        <span className="text-xs text-[#8B93A3] w-16 text-center">{safePage + 1} / {total}</span>
+        <button onClick={goNext} disabled={safePage === total - 1} className="text-[#EDE6D6] disabled:opacity-30 px-3 py-2">Вперёд →</button>
+      </div>
+    </div>
+  );
+}
+
+function App() {
+  const [books, setBooks] = useState(loadBooks());
+  const [showAdd, setShowAdd] = useState(false);
+  const [openBookId, setOpenBookId] = useState(null);
+  const [bookmarks, setBookmarks] = useState(loadBookmarks());
+
+  const addBook = (title, content) => {
+    const book = { id: Date.now().toString(), title, content };
+    const next = [...books, book];
+    setBooks(next);
+    saveBooks(next);
+    setShowAdd(false);
+  };
+
+  const deleteBook = (id) => {
+    const next = books.filter((b) => b.id !== id);
+    setBooks(next);
+    saveBooks(next);
+    const nb = { ...bookmarks };
+    delete nb[id];
+    setBookmarks(nb);
+    saveBookmarks(nb);
+    if (openBookId === id) setOpenBookId(null);
+  };
+
+  const setPage = (id, page) => {
+    const nb = { ...bookmarks, [id]: page };
+    setBookmarks(nb);
+    saveBookmarks(nb);
+  };
+
+  const openBookData = books.find((b) => b.id === openBookId);
+
+  return (
+    <div className="min-h-screen bg-[#14181F] flex flex-col">
+      <header className="px-6 sm:px-10 pt-10 pb-6 flex items-center justify-between">
+        <h1 className="text-2xl sm:text-3xl text-[#EDE6D6]" style={{ fontFamily: "Georgia, serif" }}>📚 Моя полка</h1>
+        <button onClick={() => setShowAdd(true)} className="px-4 py-2 rounded bg-[#C9A227] text-[#14181F] font-medium">+ Добавить</button>
+      </header>
+      <main className="flex-1 px-6 sm:px-10 pb-16">
+        {books.length === 0 ? (
+          <div className="flex flex-col items-center justify-center text-center py-24 text-[#5A6272]">
+            <p className="text-[#8B93A3] mb-1">Полка пока пустая</p>
+            <p className="text-sm">Добавь первую книгу</p>
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-4 sm:gap-6 items-end pb-6 border-b-4 border-[#3A2E1F]">
+            {books.map((book, i) => (
+              <BookSpine key={book.id} book={book} index={i} onOpen={setOpenBookId} onDelete={deleteBook} />
+            ))}
+          </div>
+        )}
+      </main>
+      {showAdd && <AddBookModal onClose={() => setShowAdd(false)} onSave={addBook} />}
+      {openBookData && (
+        <Reader book={openBookData} page={bookmarks[openBookData.id] || 0} onPageChange={(p) => setPage(openBookData.id, p)} onClose={() => setOpenBookId(null)} />
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
